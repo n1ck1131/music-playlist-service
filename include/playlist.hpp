@@ -1,8 +1,10 @@
 #pragma once
 
+#include "base_entity.hpp"
+#include "iplayable.hpp"
+#include "playback_policy.hpp"
 #include "track.hpp"
 
-#include <cstddef>
 #include <cstdint>
 #include <memory>
 #include <string>
@@ -16,24 +18,25 @@ enum class PlaylistState
 {
     eDraft,
     ePublished,
-    eUnpublished,
     eBlocked
 };
 
-class Playlist
+// Множественное наследование: BaseEntity + IPlayable.
+// Агрегация: хранит Track* (созданы снаружи).
+// Конфигурирование: unique_ptr<IPlaybackPolicy>.
+class Playlist : public BaseEntity, public IPlayable
 {
 public:
     static constexpr std::size_t DEFAULT_TRACK_LIMIT = 50;
 
 private:
-    std::uint64_t m_id{ 0 };
-    std::string m_title{};
-    std::string m_description{};
-    PlaylistState m_state{ PlaylistState::eDraft };
-    std::size_t m_trackLimit{ DEFAULT_TRACK_LIMIT };
-
-    // Агрегация: weak_ptr — не владеет, не продлевает жизнь треков.
-    std::vector<std::weak_ptr<Track>> m_tracks{};
+    std::uint64_t m_id;
+    std::string m_title;
+    std::string m_description;
+    PlaylistState m_state;
+    std::vector<Track*> m_tracks; // агрегация
+    std::size_t m_trackLimit;
+    std::unique_ptr<IPlaybackPolicy> m_policy; // объект поведения
 
 public:
     Playlist(std::uint64_t id,
@@ -41,26 +44,24 @@ public:
              std::string_view description,
              std::size_t trackLimit = DEFAULT_TRACK_LIMIT);
 
-    Playlist()                            = delete;
-    Playlist(const Playlist&)             = delete;
-    Playlist(Playlist&&)                  = delete;
-    Playlist& operator=(const Playlist&)  = delete;
-    Playlist& operator=(Playlist&&)       = delete;
-    ~Playlist();
+    ~Playlist() noexcept override;
 
-    [[nodiscard]] std::uint64_t GetId() const { return m_id; }
-    [[nodiscard]] std::string_view GetTitle() const { return m_title; }
-    [[nodiscard]] std::string_view GetDescription() const { return m_description; }
-    [[nodiscard]] PlaylistState GetState() const { return m_state; }
-    [[nodiscard]] std::size_t GetTrackCount() const;
-    [[nodiscard]] std::shared_ptr<Track> GetTrackAt(std::size_t index) const;
+    Playlist(const Playlist&) = delete;
+    Playlist(Playlist&&) noexcept = delete;
+    Playlist& operator=(const Playlist&) = delete;
+    Playlist& operator=(Playlist&&) noexcept = delete;
 
-    bool AddTrack(const std::shared_ptr<Track>& track);
-    bool RemoveTrack(std::uint64_t trackId);
-    bool Publish();
-    bool Unpublish();
-    bool Block();
-    [[nodiscard]] bool IsPlayable() const;
+    std::string GetKind() const { return "плейлист"; }
+
+    std::string Describe() const override;
+
+    void AddTrack(Track& track);
+    void Publish();
+    void SetPolicy(std::unique_ptr<IPlaybackPolicy> policy) noexcept;
+
+    void Play(std::string_view listener) override;
+    void Stop() override;
+    bool IsAvailable() const override;
 };
 
 } // namespace music
