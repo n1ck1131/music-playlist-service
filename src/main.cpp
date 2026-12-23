@@ -6,6 +6,9 @@
 #include "playlist.hpp"
 #include "track.hpp"
 
+#include "author.hpp"
+#include "listener.hpp"
+
 #include <iostream>
 
 using music::AudioFile;
@@ -46,6 +49,36 @@ void Separator(const char* title)
 {
     std::cout << "\n===== " << title << " =====\n";
 }
+
+// Функция для ЛР4
+void RunLab4Demo()
+{
+    std::cout << "\n\n---------- LAB 4: inheritance  ----------\n";
+    
+    auto pl1 = std::make_shared<music::Playlist>(1, "Rock Hits", "Best rock", 10);
+    auto pl2 = std::make_shared<music::Playlist>(2, "Chill", "Relax", 10);
+
+    std::vector<std::unique_ptr<music::BaseUser>> users;
+    users.push_back(std::make_unique<music::Listener>("Lev", pl1, "Premium"));
+    users.push_back(std::make_unique<music::Author>("Bob", pl2, "Rock fan #rock #guitar"));
+
+    std::cout << "\n--- Polymorphism ---\n";
+    for (const auto& u : users) {
+        std::cout << u->Describe() << "\n";
+    }
+
+    std::cout << "\n--- Deep Copy (Clone) ---\n";
+    auto clonedListener = users[0]->Clone();
+    std::cout << "Original playlist: " << users[0]->GetPlaylist()->GetTitle() << "\n";
+    std::cout << "Cloned playlist:   " << clonedListener->GetPlaylist()->GetTitle() << "\n";
+
+    std::cout << "\n--- Virtual Destructor test ---\n";
+    {
+        std::unique_ptr<music::BaseUser> temp = std::make_unique<music::Listener>("Temp", nullptr, "Free");
+        std::cout << "Deleting Listener via BaseUser pointer...\n";
+    } // Здесь сработает ~BaseUser
+}
+
 
 } // namespace
 
@@ -144,6 +177,41 @@ int main()
         std::cout << "  caught: " << e.what() << '\n';
     }
 
-    Separator("End of demo");
+    PrintSeparator("6. Rules: duplicate, limit, empty publish");
+    auto trackA = std::make_shared<Track>(30, "E", "Song E", "Pop", 220,
+                                          "/music/e.mp3", "mp3", 1024);
+    auto trackB = std::make_shared<Track>(31, "F", "Song F", "Rock", 230,
+                                          "/music/f.mp3", "mp3", 1024);
+
+    auto strict = std::make_shared<Playlist>(101, "Strict", "Only two", 2);
+    strict->AddTrack(trackA);
+    strict->AddTrack(trackA);      // дубликат — отказ
+    strict->AddTrack(trackB);      // второй трек — ок
+    auto extra = std::make_shared<Track>(32, "G", "Song G", "Pop", 240,
+                                         "/music/g.mp3", "mp3", 1024);
+    strict->AddTrack(extra);       // лимит — отказ
+
+    auto empty = std::make_shared<Playlist>(102, "Empty", "Nothing", 5);
+    empty->Publish();              // пустой — отказ
+
+    PrintSeparator("7. blocked track: not added, playlist becomes unplayable");
+    auto blockable = std::make_shared<Track>(40, "Some", "Blockable", "Pop", 150,
+                                             "/music/blockable.mp3", "mp3", 1024);
+    auto pub = std::make_shared<Playlist>(103, "Pub", "Published", 5);
+    pub->AddTrack(blockable);
+    pub->Publish();
+    std::cout << "pub playable before block: " << pub->IsPlayable() << '\n';
+
+    blockable->Block();
+    std::cout << "blockable playable: " << blockable->IsPlayable() << '\n';
+    std::cout << "pub playable after block:  " << pub->IsPlayable() << '\n';
+
+    auto other = std::make_shared<Playlist>(104, "Other", "New", 5);
+    other->AddTrack(blockable);    // отказ: трек недоступен
+
+    RunLab4Demo(); // Вызов новой лабы
+
+    PrintSeparator("End of demonstration");
+
     return 0;
 }
