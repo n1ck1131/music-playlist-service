@@ -1,5 +1,7 @@
 #include "track.hpp"
 
+#include "exceptions.hpp"
+
 #include <iostream>
 
 namespace music
@@ -18,43 +20,46 @@ Track::Track(std::uint64_t id,
     , m_title{ title }
     , m_genre{ genre }
     , m_durationSec{ durationSec }
+    , m_state{ TrackState::eAvailable }
     , m_audioFile{ filePath, fileFormat, fileSizeBytes }
 {
     std::cout << "[Track] created: " << m_artist << " - " << m_title << '\n';
 }
 
-Track::~Track()
+Track::~Track() noexcept
 {
     std::cout << "[Track] destroyed: " << m_artist << " - " << m_title << '\n';
 }
 
-bool Track::Block()
+std::string Track::Describe() const
 {
-    if (m_state == TrackState::eDeleted)
-    {
-        std::cout << "[Track] cannot block deleted track: " << m_title << '\n';
-        return false;
-    }
-    m_state = TrackState::eBlocked;
-    std::cout << "[Track] blocked: " << m_title << '\n';
-    return true;
+    return "трек «" + m_title + "», исполнитель " + m_artist;
 }
 
-bool Track::MarkDeleted()
-{
-    if (m_state == TrackState::eDeleted)
-    {
-        std::cout << "[Track] already deleted: " << m_title << '\n';
-        return false;
-    }
-    m_state = TrackState::eDeleted;
-    std::cout << "[Track] marked deleted: " << m_title << '\n';
-    return true;
-}
-
-bool Track::IsPlayable() const
+bool Track::IsAvailable() const
 {
     return m_state == TrackState::eAvailable;
+}
+
+void Track::Play(std::string_view listener)
+{
+    if (!IsAvailable())
+    {
+        throw TrackBlockedError{ m_title };
+    }
+    std::cout << "  playing: " << m_artist << " - " << m_title
+              << " (listener: " << listener << ")\n";
+}
+
+void Track::Stop()
+{
+    std::cout << "  stopped: " << m_title << '\n';
+}
+
+void Track::Block()
+{
+    m_state = TrackState::eBlocked;
+    std::cout << "[Track] blocked: " << m_title << '\n';
 }
 
 } // namespace music

@@ -5,25 +5,24 @@
 namespace music
 {
 
-AudioFile::AudioFile(std::string_view path, std::string_view format, std::uint64_t sizeBytes)
+AudioFile::AudioFile(std::string_view path,
+                     std::string_view format,
+                     std::uint64_t sizeBytes)
     : m_path{ path }
     , m_format{ format }
     , m_sizeBytes{ sizeBytes }
 {
     std::cout << "[AudioFile] created: " << m_path << '\n';
-    if (!IsSupportedFormat())
-    {
-        std::cout << "[AudioFile] error: unsupported format '" << m_format << "'\n";
-    }
-    if (!IsWithinSizeLimit())
-    {
-        std::cout << "[AudioFile] error: file size " << m_sizeBytes << " exceeds limit\n";
-    }
 }
 
-AudioFile::~AudioFile()
+AudioFile::~AudioFile() noexcept
 {
     std::cout << "[AudioFile] destroyed: " << m_path << '\n';
+}
+
+std::string AudioFile::Describe() const
+{
+    return "аудиофайл " + m_path + " (" + m_format + ")";
 }
 
 bool AudioFile::IsSupportedFormat() const
