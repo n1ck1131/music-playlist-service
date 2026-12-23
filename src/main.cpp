@@ -1,140 +1,149 @@
+#include "audio_file.hpp"
+#include "base_entity.hpp"
+#include "exceptions.hpp"
+#include "iplayable.hpp"
+#include "playback_policy.hpp"
 #include "playlist.hpp"
 #include "track.hpp"
 
 #include <iostream>
-#include <memory>
-#include <vector>
 
+using music::AudioFile;
+using music::BaseEntity;
+using music::DomainError;
+using music::DuplicateTrackError;
+using music::EmptyPlaylistError;
+using music::IPlayable;
+using music::NotPlayableError;
 using music::Playlist;
-using music::PlaylistState;
+using music::ReversePolicy;
 using music::Track;
+using music::TrackLimitExceeded;
 
 namespace
 {
 
-void PrintSeparator(const char* title)
+// Код через интерфейс: не знает конкретного класса.
+void IssuePlay(IPlayable& item, std::string_view listener)
 {
-    std::cout << "\n===== " << title << " =====\n";
+    item.Play(listener); // Play сам бросает, если недоступно
 }
 
-void PrintPlaylistState(const Playlist& playlist, const char* prefix)
+// Аналог dynamic_cast: проверить, реализует ли объект IPlayable.
+void TryPlay(BaseEntity& item, std::string_view listener)
 {
-    std::cout << prefix << " playlist '" << playlist.GetTitle()
-              << "', state=" << static_cast<int>(playlist.GetState())
-              << ", alive tracks=" << playlist.GetTrackCount() << '\n';
+    if (auto* playable = dynamic_cast<IPlayable*>(&item))
+    {
+        playable->Play(listener);
+    }
+    else
+    {
+        std::cout << "  not IPlayable: " << item.Describe() << '\n';
+    }
+}
+
+void Separator(const char* title)
+{
+    std::cout << "\n===== " << title << " =====\n";
 }
 
 } // namespace
 
 int main()
 {
-    PrintSeparator("1. unique_ptr: destroyed at block exit without delete");
+    Separator("1. Create tracks");
+    Track track1{ 1, "Queen", "Bohemian Rhapsody", "Rock", 355,
+                  "/music/queen.mp3", "mp3", 8ULL * 1024 * 1024 };
+    Track track2{ 2, "Daft Punk", "Get Lucky", "Electronic", 369,
+                  "/music/daft_punk.m4a", "m4a", 9ULL * 1024 * 1024 };
+
+    Separator("2. Add tracks: success and rule violation");
+    Playlist playlist{ 100, "My Favorite", "Best of all time", 5 };
+    try
     {
-        auto owned = std::make_unique<Track>(1, "Queen", "Bohemian Rhapsody", "Rock", 355,
-                                             "/music/queen.mp3", "mp3", 8ULL * 1024 * 1024);
-        std::cout << "owned title: " << owned->GetTitle() << '\n';
+        playlist.AddTrack(track1);
+        playlist.AddTrack(track1); // дубликат
     }
-    // здесь ~Track и ~AudioFile без единого delete
-
-    PrintSeparator("2. unique_ptr: ownership transferred via std::move");
-    auto original = std::make_unique<Track>(2, "Daft Punk", "Get Lucky", "Electronic", 369,
-                                            "/music/lucky.m4a", "m4a", 9ULL * 1024 * 1024);
-    std::cout << "original before move: " << (original ? "not null" : "null") << '\n';
-    auto moved = std::move(original);
-    std::cout << "original after move:  " << (original ? "not null" : "null") << '\n';
-    std::cout << "moved title: " << moved->GetTitle() << '\n';
-
-    PrintSeparator("3. shared_ptr: use_count grows and shrinks");
-    auto sharedTrack = std::make_shared<Track>(3, "Nirvana", "Smells Like Teen Spirit", "Grunge",
-                                               301, "/music/teen.ogg", "ogg", 7ULL * 1024 * 1024);
-    std::cout << "use_count (one owner): " << sharedTrack.use_count() << '\n';
+    catch (const DuplicateTrackError& e)
     {
-        auto copy = sharedTrack;   // второй владелец
-        std::cout << "use_count (two owners): " << sharedTrack.use_count() << '\n';
+        std::cout << "  caught: " << e.what() << '\n';
     }
-    std::cout << "use_count (copy gone): " << sharedTrack.use_count() << '\n';
-
-    PrintSeparator("4. weak_ptr: lock() while alive, empty after destruction");
-    auto playlist = std::make_shared<Playlist>(100, "My Favorite", "Best", 5);
-    playlist->AddTrack(sharedTrack);
-    std::cout << "use_count after AddTrack (weak_ptr does not count): "
-              << sharedTrack.use_count() << '\n';
-
-    if (auto locked = playlist->GetTrackAt(0))
+    catch (const DomainError& e)
     {
-        std::cout << "lock() while alive: " << locked->GetTitle() << '\n';
+        std::cout << "  domain error: " << e.what() << '\n';
     }
-    else
+    playlist.AddTrack(track2);
+
+    Separator("3. Empty playlist publish: exception");
+    Playlist empty{ 101, "Empty", "Nothing here", 5 };
+    try
     {
-        std::cout << "unexpected: lock() returned null while alive\n";
+        empty.Publish();
+    }
+    catch (const EmptyPlaylistError& e)
+    {
+        std::cout << "  caught: " << e.what() << '\n';
+    }
+    catch (const DomainError& e)
+    {
+        std::cout << "  domain error: " << e.what() << '\n';
     }
 
-    sharedTrack.reset();
-    std::cout << "after last shared_ptr reset — object destroyed\n";
+    Separator("4. Publish and play (SequentialPolicy)");
+    playlist.Publish();
+    IssuePlay(playlist, "Ivanov");
 
-    if (auto locked = playlist->GetTrackAt(0))
+    Separator("5. Dynamic configuration: change policy");
+    playlist.SetPolicy(std::make_unique<ReversePolicy>());
+    IssuePlay(playlist, "Petrov");
+
+    Separator("6. Early vs late binding");
+    BaseEntity& base = playlist;
+    std::cout << "  Early (base.GetKind):     " << base.GetKind() << '\n';
+    std::cout << "  Late  (base.Describe):    " << base.Describe() << '\n';
+    std::cout << "  Direct Playlist::GetKind: " << playlist.GetKind() << '\n';
+
+    Separator("7. dynamic_cast: IPlayable check");
+    AudioFile audio{ "/music/sample.mp3", "mp3", 1024 };
+    TryPlay(playlist, "Sidorov");
+    TryPlay(audio, "Lazarev");
+
+    Separator("8. Blocked track: NotPlayableError");
+    Track track3{ 3, "Nirvana", "Teen Spirit", "Grunge", 301,
+                  "/music/nirvana.ogg", "ogg", 7ULL * 1024 * 1024 };
+    Playlist playlist2{ 102, "Rock Mix", "Old school", 5 };
+    playlist2.AddTrack(track3);
+    playlist2.Publish();
+    track3.Block();
+    try
     {
-        std::cout << "unexpected: still alive: " << locked->GetTitle() << '\n';
+        IssuePlay(playlist2, "Mikhailov");
     }
-    else
+    catch (const NotPlayableError& e)
     {
-        std::cout << "lock() returned null, expired handled correctly\n";
+        std::cout << "  caught: " << e.what() << '\n';
     }
-    PrintPlaylistState(*playlist, "After reset:");
-
-    PrintSeparator("5. Arrays: vector<unique_ptr> and vector<shared_ptr>");
-    std::vector<std::unique_ptr<Track>> uniqArray;
-    uniqArray.push_back(std::make_unique<Track>(10, "A", "Song A", "Pop", 200,
-                                                "/music/a.mp3", "mp3", 1024));
-    uniqArray.push_back(std::make_unique<Track>(11, "B", "Song B", "Rock", 210,
-                                                "/music/b.mp3", "mp3", 2048));
-    for (const auto& t : uniqArray)
+    catch (const DomainError& e)
     {
-        std::cout << "uniq array: " << t->GetTitle() << '\n';
+        std::cout << "  domain error: " << e.what() << '\n';
     }
 
-    std::vector<std::shared_ptr<Track>> sharedArray;
-    sharedArray.push_back(std::make_shared<Track>(20, "C", "Song C", "Jazz", 300,
-                                                  "/music/c.mp3", "mp3", 1024));
-    sharedArray.push_back(std::make_shared<Track>(21, "D", "Song D", "Blues", 310,
-                                                  "/music/d.mp3", "mp3", 1024));
-    for (const auto& t : sharedArray)
+    Separator("9. Track limit: TrackLimitExceeded");
+    Playlist strict{ 103, "Strict", "Only two", 2 };
+    Track t4{ 4, "A", "Song A", "Pop", 200, "/a.mp3", "mp3", 1024 };
+    Track t5{ 5, "B", "Song B", "Rock", 210, "/b.mp3", "mp3", 1024 };
+    Track t6{ 6, "C", "Song C", "Jazz", 220, "/c.mp3", "mp3", 1024 };
+    strict.AddTrack(t4);
+    strict.AddTrack(t5);
+    try
     {
-        std::cout << "shared array: " << t->GetTitle() << '\n';
+        strict.AddTrack(t6);
+    }
+    catch (const TrackLimitExceeded& e)
+    {
+        std::cout << "  caught: " << e.what() << '\n';
     }
 
-    PrintSeparator("6. Rules: duplicate, limit, empty publish");
-    auto trackA = std::make_shared<Track>(30, "E", "Song E", "Pop", 220,
-                                          "/music/e.mp3", "mp3", 1024);
-    auto trackB = std::make_shared<Track>(31, "F", "Song F", "Rock", 230,
-                                          "/music/f.mp3", "mp3", 1024);
-
-    auto strict = std::make_shared<Playlist>(101, "Strict", "Only two", 2);
-    strict->AddTrack(trackA);
-    strict->AddTrack(trackA);      // дубликат — отказ
-    strict->AddTrack(trackB);      // второй трек — ок
-    auto extra = std::make_shared<Track>(32, "G", "Song G", "Pop", 240,
-                                         "/music/g.mp3", "mp3", 1024);
-    strict->AddTrack(extra);       // лимит — отказ
-
-    auto empty = std::make_shared<Playlist>(102, "Empty", "Nothing", 5);
-    empty->Publish();              // пустой — отказ
-
-    PrintSeparator("7. blocked track: not added, playlist becomes unplayable");
-    auto blockable = std::make_shared<Track>(40, "Some", "Blockable", "Pop", 150,
-                                             "/music/blockable.mp3", "mp3", 1024);
-    auto pub = std::make_shared<Playlist>(103, "Pub", "Published", 5);
-    pub->AddTrack(blockable);
-    pub->Publish();
-    std::cout << "pub playable before block: " << pub->IsPlayable() << '\n';
-
-    blockable->Block();
-    std::cout << "blockable playable: " << blockable->IsPlayable() << '\n';
-    std::cout << "pub playable after block:  " << pub->IsPlayable() << '\n';
-
-    auto other = std::make_shared<Playlist>(104, "Other", "New", 5);
-    other->AddTrack(blockable);    // отказ: трек недоступен
-
-    PrintSeparator("End of demonstration");
+    Separator("End of demo");
     return 0;
 }
