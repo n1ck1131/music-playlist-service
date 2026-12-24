@@ -10,6 +10,7 @@
 #include <string>
 #include <string_view>
 #include <vector>
+#include <ostream>
 
 namespace music
 {
@@ -62,6 +63,26 @@ public:
     void Play(std::string_view listener) override;
     void Stop() override;
     bool IsAvailable() const override;
+    
+    bool operator==(const Playlist& other) const
+    {
+        return m_id == other.m_id;
+    }
+
+    auto operator<=>(const Playlist& other) const
+    {
+        return m_id <=> other.m_id;
+    }
 };
+
+} // namespace music
+
+namespace music
+{
+
+inline std::ostream& operator<<(std::ostream& out, const Playlist& playlist)
+{
+    return out << playlist.Describe();
+}
 
 } // namespace music
