@@ -1,97 +1,93 @@
-namespace MusicPlaylistService;
+namespace MusicServiceLab06;
 
-public enum PlaylistState { Draft, Published, Unpublished, Blocked }
+public enum PlaylistState { Draft, Published, Blocked }
 
-public sealed class Playlist
+public class Playlist : BaseEntity, IPlayable, IComparable<Playlist>
 {
     public const int DefaultTrackLimit = 50;
 
-    public ulong Id { get; }
+    public long Id { get; }
     public string Title { get; }
     public string Description { get; }
     public PlaylistState State { get; private set; } = PlaylistState.Draft;
-    public int TrackLimit { get; }
 
-    // агрегация: треки создаются снаружи, плейлист хранит только ссылки
     private readonly List<Track> _tracks = new();
-    public IReadOnlyList<Track> Tracks => _tracks;
+    private readonly int _trackLimit;
+    private IPlaybackPolicy _policy;
 
-    public Playlist(ulong id, string title, string description, int trackLimit = DefaultTrackLimit)
+    public Playlist(long id, string title, string description,
+                    int trackLimit = DefaultTrackLimit,
+                    IPlaybackPolicy? policy = null)
     {
         Id = id;
         Title = title;
         Description = description;
-        TrackLimit = trackLimit;
-        Console.WriteLine($"[Playlist] created: {Title}");
+        _trackLimit = trackLimit;
+        _policy = policy ?? new SequentialPolicy();
     }
 
     public int TrackCount => _tracks.Count;
-    public Track? GetTrackAt(int index) => index >= 0 && index < _tracks.Count ? _tracks[index] : null;
 
-    public bool AddTrack(Track track)
+    public void AddTrack(Track track)
     {
-        if (State is PlaylistState.Published or PlaylistState.Blocked)
-        {
-            Console.WriteLine("[Playlist] cannot add track: playlist is not editable");
-            return false;
-        }
-        if (_tracks.Count >= TrackLimit)
-        {
-            Console.WriteLine($"[Playlist] cannot add track: limit reached ({TrackLimit})");
-            return false;
-        }
-        if (_tracks.Any(t => t.Id == track.Id))
-        {
-            Console.WriteLine($"[Playlist] cannot add track: duplicate id={track.Id}");
-            return false;
-        }
-        if (!track.IsPlayable())
-        {
-            Console.WriteLine("[Playlist] cannot add track: track is not available");
-            return false;
-        }
+        if (_tracks.Count >= _trackLimit) throw new TrackLimitExceeded(_trackLimit);
+        if (_tracks.Any(t => t.Id == track.Id)) throw new DuplicateTrackError(track.Title);
+        if (!track.IsAvailable) throw new TrackBlockedError(track.Title);
         _tracks.Add(track);
-        Console.WriteLine($"[Playlist] track added: {track.Title}");
-        return true;
+        Console.WriteLine($"[Playlist] added track: {track.Title}");
     }
 
-    public bool RemoveTrack(ulong trackId)
+    public void Publish()
     {
-        var found = _tracks.FirstOrDefault(t => t.Id == trackId);
-        if (found is null) { Console.WriteLine($"[Playlist] cannot remove track: id={trackId} not found"); return false; }
-        _tracks.Remove(found);
-        Console.WriteLine($"[Playlist] track removed: id={trackId}");
-        return true;
-    }
-
-    public bool Publish()
-    {
-        if (State == PlaylistState.Blocked) { Console.WriteLine("[Playlist] cannot publish: blocked"); return false; }
-        if (_tracks.Count == 0) { Console.WriteLine("[Playlist] cannot publish: playlist is empty"); return false; }
-        if (_tracks.Any(t => !t.IsPlayable())) { Console.WriteLine("[Playlist] cannot publish: track is not available"); return false; }
+        if (_tracks.Count == 0) throw new EmptyPlaylistError(Title);
+        foreach (var t in _tracks)
+        {
+            if (!t.IsAvailable) throw new TrackBlockedError(t.Title);
+        }
         State = PlaylistState.Published;
         Console.WriteLine($"[Playlist] published: {Title}");
-        return true;
     }
 
-    public bool Unpublish()
+    public void SetPolicy(IPlaybackPolicy policy)
     {
-        if (State != PlaylistState.Published) { Console.WriteLine("[Playlist] cannot unpublish: not published"); return false; }
-        State = PlaylistState.Unpublished;
-        Console.WriteLine($"[Playlist] unpublished: {Title}");
-        return true;
+        _policy = policy;
+        Console.WriteLine($"[Playlist] policy changed to: {policy.Name()}");
     }
 
-    public bool Block()
+    public bool IsAvailable =>
+        State == PlaylistState.Published && _tracks.All(t => t.IsAvailable);
+
+    public void Play(string listener)
     {
-        State = PlaylistState.Blocked;
-        Console.WriteLine($"[Playlist] blocked: {Title}");
-        return true;
+        if (!IsAvailable) throw new NotPlayableError(Title);
+        Console.WriteLine($"Playlist \"{Title}\", order: {_policy.Name()}");
+        foreach (var idx in _policy.BuildOrder(_tracks.Count))
+        {
+            _tracks[idx].Play(listener);
+        }
     }
 
-    public bool IsPlayable() =>
-        State == PlaylistState.Published && _tracks.All(t => t.IsPlayable());
+    public void Stop() => Console.WriteLine($"Playlist \"{Title}\" stopped");
 
-    public override string ToString() =>
-        $"Playlist({Id}: {Title}, {State}, {TrackCount} tracks)";
+    public override string Describe() =>
+        $"плейлист «{Title}»: {Description}, треков: {_tracks.Count}";
+
+    public override bool Equals(object? obj) =>
+        obj is Playlist other && Id == other.Id;
+
+    public override int GetHashCode() => Id.GetHashCode();
+
+    public static bool operator ==(Playlist? left, Playlist? right) =>
+        left is null ? right is null : left.Equals(right);
+
+    public static bool operator !=(Playlist? left, Playlist? right) => !(left == right);
+
+    public int CompareTo(Playlist? other) =>
+        other is null ? 1 : string.CompareOrdinal(Title, other.Title);
+
+    public override string ToString() => Describe();
+
+    // internal — ближайший аналог friend в C#:
+    // доступно в пределах этой сборки, но не из других сборок.
+    internal string InternalBanner() => $"[internal] {Title}";
 }
