@@ -7,6 +7,7 @@
 #include <cstdint>
 #include <string>
 #include <string_view>
+#include <ostream>
 
 namespace music
 {
@@ -63,6 +64,30 @@ public:
     bool IsAvailable() const override;
 
     void Block();
+    
+        // Перегрузка сравнения: треки равны по id.
+    bool operator==(const Track& other) const
+    {
+        return m_id == other.m_id;
+    }
+
+    // C++20: <=> даёт все шесть сравнений, согласован с ==.
+    auto operator<=>(const Track& other) const
+    {
+        return m_id <=> other.m_id;
+    }
 };
+
+} // namespace music
+
+namespace music
+{
+
+// Свободная функция, не друг: использует публичный Describe().
+// Виртуальность Describe() даёт позднее связывание внутри.
+inline std::ostream& operator<<(std::ostream& out, const Track& track)
+{
+    return out << track.Describe();
+}
 
 } // namespace music
