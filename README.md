@@ -79,3 +79,13 @@ cmake -S . -B build;
 cmake --build build;
 ./build/lab03;            # Linux/macOS
 .\build\Debug\lab03.exe ; # Windows
+
+
+## Lab_5. Polymorphism — C++
+
+### Build and run
+
+g++ -std=c++17 -Wall -Wextra -pedantic -Iinclude \
+    src/audio_file.cpp src/track.cpp src/playlist.cpp src/main.cpp \
+    -o lab05
+./lab05

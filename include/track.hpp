@@ -1,6 +1,8 @@
 #pragma once
 
 #include "audio_file.hpp"
+#include "base_entity.hpp"
+#include "iplayable.hpp"
 
 #include <cstdint>
 #include <string>
@@ -16,18 +18,19 @@ enum class TrackState
     eDeleted
 };
 
-class Track
+// Множественное наследование: BaseEntity (состояние, Describe)
+// + IPlayable (контракт воспроизведения).
+class Track : public BaseEntity, public IPlayable
 {
 private:
-    std::uint64_t m_id{ 0 };
-    std::string m_artist{};
-    std::string m_title{};
-    std::string m_genre{};
-    std::uint32_t m_durationSec{ 0 };
-    TrackState m_state{ TrackState::eAvailable };
+    std::uint64_t m_id;
+    std::string m_artist;
+    std::string m_title;
+    std::string m_genre;
+    std::uint32_t m_durationSec;
+    TrackState m_state;
 
-    // Композиция: AudioFile — часть Track, создаётся и уничтожается вместе с ним.
-    AudioFile m_audioFile;
+    AudioFile m_audioFile; // композиция: часть неотделима от целого
 
 public:
     Track(std::uint64_t id,
@@ -39,24 +42,27 @@ public:
           std::string_view fileFormat,
           std::uint64_t fileSizeBytes);
 
-    Track()                          = delete;
-    Track(const Track&)              = default;
-    Track(Track&&)                   = default;
-    Track& operator=(const Track&)   = default;
-    Track& operator=(Track&&)        = default;
-    ~Track();
+    ~Track() noexcept override;
 
-    [[nodiscard]] std::uint64_t GetId() const { return m_id; }
-    [[nodiscard]] std::string_view GetArtist() const { return m_artist; }
-    [[nodiscard]] std::string_view GetTitle() const { return m_title; }
-    [[nodiscard]] std::string_view GetGenre() const { return m_genre; }
-    [[nodiscard]] std::uint32_t GetDurationSec() const { return m_durationSec; }
-    [[nodiscard]] TrackState GetState() const { return m_state; }
-    [[nodiscard]] const AudioFile& GetAudioFile() const { return m_audioFile; }
+    Track(const Track&) = delete;
+    Track(Track&&) noexcept = delete;
+    Track& operator=(const Track&) = delete;
+    Track& operator=(Track&&) noexcept = delete;
 
-    bool Block();
-    bool MarkDeleted();
-    [[nodiscard]] bool IsPlayable() const;
+    std::string GetKind() const { return "трек"; }
+
+    std::string Describe() const override;
+
+    std::uint64_t GetId() const { return m_id; }
+    std::string_view GetTitle() const { return m_title; }
+    std::string_view GetArtist() const { return m_artist; }
+    const AudioFile& GetAudioFile() const { return m_audioFile; }
+
+    void Play(std::string_view listener) override;
+    void Stop() override;
+    bool IsAvailable() const override;
+
+    void Block();
 };
 
 } // namespace music

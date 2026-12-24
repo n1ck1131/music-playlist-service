@@ -1,5 +1,7 @@
 #include "playlist.hpp"
 
+#include "exceptions.hpp"
+
 #include <algorithm>
 #include <iostream>
 
@@ -13,149 +15,97 @@ Playlist::Playlist(std::uint64_t id,
     : m_id{ id }
     , m_title{ title }
     , m_description{ description }
+    , m_state{ PlaylistState::eDraft }
     , m_trackLimit{ trackLimit }
+    , m_policy{ std::make_unique<SequentialPolicy>() }
 {
     std::cout << "[Playlist] created: " << m_title << '\n';
 }
 
-Playlist::~Playlist()
+Playlist::~Playlist() noexcept
 {
     std::cout << "[Playlist] destroyed: " << m_title << '\n';
-    // weak_ptr ничего не удаляет — треки живут в своих владельцах (shared_ptr).
+    // Треки не удаляем — агрегация.
 }
 
-std::size_t Playlist::GetTrackCount() const
+std::string Playlist::Describe() const
 {
-    return std::count_if(m_tracks.begin(), m_tracks.end(),
-                         [](const std::weak_ptr<Track>& w) { return !w.expired(); });
+    return "плейлист «" + m_title + "»: " + m_description
+           + ", треков: " + std::to_string(m_tracks.size());
 }
 
-std::shared_ptr<Track> Playlist::GetTrackAt(std::size_t index) const
+void Playlist::AddTrack(Track& track)
 {
-    if (index >= m_tracks.size())
-    {
-        return nullptr;
-    }
-    return m_tracks[index].lock();   // nullptr, если трек уже уничтожен
-}
-
-bool Playlist::AddTrack(const std::shared_ptr<Track>& track)
-{
-    if (!track)
-    {
-        std::cout << "[Playlist] cannot add track: null pointer\n";
-        return false;
-    }
-    if (m_state == PlaylistState::ePublished || m_state == PlaylistState::eBlocked)
-    {
-        std::cout << "[Playlist] cannot add track: playlist is not editable\n";
-        return false;
-    }
-
-    // Убираем протухшие weak_ptr, чтобы не занимали лимит.
-    m_tracks.erase(std::remove_if(m_tracks.begin(), m_tracks.end(),
-                                  [](const std::weak_ptr<Track>& w) { return w.expired(); }),
-                   m_tracks.end());
-
     if (m_tracks.size() >= m_trackLimit)
     {
-        std::cout << "[Playlist] cannot add track: limit reached (" << m_trackLimit << ")\n";
-        return false;
+        throw TrackLimitExceeded{ m_trackLimit };
     }
-
-    for (const auto& weak : m_tracks)
-    {
-        if (auto existing = weak.lock(); existing && existing->GetId() == track->GetId())
-        {
-            std::cout << "[Playlist] cannot add track: duplicate id=" << track->GetId() << '\n';
-            return false;
-        }
-    }
-
-    if (!track->IsPlayable())
-    {
-        std::cout << "[Playlist] cannot add track: track is not available\n";
-        return false;
-    }
-
-    m_tracks.push_back(track);   // shared_ptr → weak_ptr (неявно)
-    std::cout << "[Playlist] track added: " << track->GetTitle() << '\n';
-    return true;
-}
-
-bool Playlist::RemoveTrack(std::uint64_t trackId)
-{
     const auto it = std::find_if(m_tracks.begin(), m_tracks.end(),
-                                 [trackId](const std::weak_ptr<Track>& w) {
-                                     auto t = w.lock();
-                                     return t && t->GetId() == trackId;
-                                 });
-    if (it == m_tracks.end())
+        [&track](const Track* t) { return t->GetId() == track.GetId(); });
+    if (it != m_tracks.end())
     {
-        std::cout << "[Playlist] cannot remove track: id=" << trackId << " not found\n";
-        return false;
+        throw DuplicateTrackError{ track.GetTitle() };
     }
-    m_tracks.erase(it);
-    std::cout << "[Playlist] track removed: id=" << trackId << '\n';
-    return true;
+    if (!track.IsAvailable())
+    {
+        throw TrackBlockedError{ track.GetTitle() };
+    }
+    m_tracks.push_back(&track);
+    std::cout << "[Playlist] added track: " << track.GetTitle() << '\n';
 }
 
-bool Playlist::Publish()
+void Playlist::Publish()
 {
-    if (m_state == PlaylistState::eBlocked)
+    if (m_tracks.empty())
     {
-        std::cout << "[Playlist] cannot publish: playlist is blocked\n";
-        return false;
+        throw EmptyPlaylistError{ m_title };
     }
-    if (GetTrackCount() == 0)
+    for (const Track* t : m_tracks)
     {
-        std::cout << "[Playlist] cannot publish: playlist is empty\n";
-        return false;
-    }
-    for (const auto& weak : m_tracks)
-    {
-        auto track = weak.lock();
-        if (!track || !track->IsPlayable())
+        if (!t->IsAvailable())
         {
-            std::cout << "[Playlist] cannot publish: track is not available\n";
-            return false;
+            throw TrackBlockedError{ t->GetTitle() };
         }
     }
     m_state = PlaylistState::ePublished;
     std::cout << "[Playlist] published: " << m_title << '\n';
-    return true;
 }
 
-bool Playlist::Unpublish()
+void Playlist::SetPolicy(std::unique_ptr<IPlaybackPolicy> policy) noexcept
 {
-    if (m_state != PlaylistState::ePublished)
-    {
-        std::cout << "[Playlist] cannot unpublish: not published\n";
-        return false;
-    }
-    m_state = PlaylistState::eUnpublished;
-    std::cout << "[Playlist] unpublished: " << m_title << '\n';
-    return true;
+    m_policy = std::move(policy);
+    std::cout << "[Playlist] policy changed to: "
+              << m_policy->Name() << '\n';
 }
 
-bool Playlist::Block()
-{
-    m_state = PlaylistState::eBlocked;
-    std::cout << "[Playlist] blocked: " << m_title << '\n';
-    return true;
-}
-
-bool Playlist::IsPlayable() const
+bool Playlist::IsAvailable() const
 {
     if (m_state != PlaylistState::ePublished)
     {
         return false;
     }
     return std::all_of(m_tracks.begin(), m_tracks.end(),
-                       [](const std::weak_ptr<Track>& w) {
-                           auto t = w.lock();
-                           return t && t->IsPlayable();
-                       });
+        [](const Track* t) { return t->IsAvailable(); });
+}
+
+void Playlist::Play(std::string_view listener)
+{
+    if (!IsAvailable())
+    {
+        throw NotPlayableError{ m_title };
+    }
+    const auto order = m_policy->BuildOrder(m_tracks.size());
+    std::cout << "Playlist \"" << m_title
+              << "\", order: " << m_policy->Name() << '\n';
+    for (std::size_t idx : order)
+    {
+        m_tracks[idx]->Play(listener);
+    }
+}
+
+void Playlist::Stop()
+{
+    std::cout << "Playlist \"" << m_title << "\" stopped\n";
 }
 
 } // namespace music
