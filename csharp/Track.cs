@@ -1,53 +1,50 @@
-namespace MusicPlaylistService;
+namespace MusicServiceLab06;
 
-public enum TrackState { Available, Blocked, Deleted }
-
-public sealed class Track
+public class Track : BaseEntity, IPlayable
 {
-    public ulong Id { get; }
+    public long Id { get; }
     public string Artist { get; }
     public string Title { get; }
     public string Genre { get; }
-    public uint DurationSec { get; }
-    public TrackState State { get; private set; } = TrackState.Available;
+    public int DurationSec { get; }
+    public AudioFile AudioFile { get; }
+    public bool IsBlocked { get; private set; }
 
-    // композиция: часть создаётся в конструкторе целого, наружу не отдаётся как самостоятельный объект
-    private readonly AudioFile _audioFile;
-    public AudioFile AudioFile => _audioFile;
+    public bool IsAvailable => !IsBlocked;
 
-    public Track(ulong id, string artist, string title, string genre, uint durationSec,
-                 string filePath, string fileFormat, long fileSizeBytes)
+    public Track(long id, string artist, string title, string genre,
+                 int durationSec, AudioFile audioFile)
     {
         Id = id;
         Artist = artist;
         Title = title;
         Genre = genre;
         DurationSec = durationSec;
-        _audioFile = new AudioFile(filePath, fileFormat, fileSizeBytes);
-        Console.WriteLine($"[Track] created: {Artist} - {Title}");
+        AudioFile = audioFile;
     }
 
-    public bool Block()
+    public void Play(string listener)
     {
-        if (State == TrackState.Deleted)
-        {
-            Console.WriteLine($"[Track] cannot block deleted track: {Title}");
-            return false;
-        }
-        State = TrackState.Blocked;
-        Console.WriteLine($"[Track] blocked: {Title}");
-        return true;
+        if (!IsAvailable) throw new TrackBlockedError(Title);
+        Console.WriteLine($"  playing: {Artist} - {Title} (listener: {listener})");
     }
 
-    public bool MarkDeleted()
-    {
-        if (State == TrackState.Deleted) return false;
-        State = TrackState.Deleted;
-        Console.WriteLine($"[Track] marked deleted: {Title}");
-        return true;
-    }
+    public void Stop() => Console.WriteLine($"  stopped: {Title}");
 
-    public bool IsPlayable() => State == TrackState.Available;
+    public void Block() => IsBlocked = true;
 
-    public override string ToString() => $"Track({Id}: {Artist} - {Title}, {State})";
+    public override string Describe() => $"трек «{Title}», исполнитель {Artist}";
+
+    // == и != поверх Equals/GetHashCode — требование ЛР6
+    public override bool Equals(object? obj) =>
+        obj is Track other && Id == other.Id;
+
+    public override int GetHashCode() => Id.GetHashCode();
+
+    public static bool operator ==(Track? left, Track? right) =>
+        left is null ? right is null : left.Equals(right);
+
+    public static bool operator !=(Track? left, Track? right) => !(left == right);
+
+    public override string ToString() => Describe();
 }

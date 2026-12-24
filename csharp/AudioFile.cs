@@ -1,8 +1,9 @@
-namespace MusicPlaylistService;
+namespace MusicServiceLab06;
 
-public sealed class AudioFile
+public class AudioFile : BaseEntity
 {
     public const long MaxSizeBytes = 20L * 1024 * 1024;
+    public static readonly HashSet<string> SupportedFormats = new() { "mp3", "m4a", "ogg" };
 
     public string Path { get; }
     public string Format { get; }
@@ -13,15 +14,9 @@ public sealed class AudioFile
         Path = path;
         Format = format;
         SizeBytes = sizeBytes;
-        Console.WriteLine($"[AudioFile] created: {Path}");
-        if (!IsSupportedFormat())
-            Console.WriteLine($"[AudioFile] error: unsupported format '{Format}'");
-        if (!IsWithinSizeLimit())
-            Console.WriteLine($"[AudioFile] error: file size {SizeBytes} exceeds limit");
     }
 
-    public bool IsSupportedFormat() => Format is "mp3" or "m4a" or "ogg";
+    public bool IsSupportedFormat() => SupportedFormats.Contains(Format);
     public bool IsWithinSizeLimit() => SizeBytes <= MaxSizeBytes;
-
-    public override string ToString() => $"AudioFile({Path}, {Format}, {SizeBytes} bytes)";
+    public override string Describe() => $"аудиофайл {Path} ({Format})";
 }
