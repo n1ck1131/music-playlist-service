@@ -89,3 +89,12 @@ g++ -std=c++17 -Wall -Wextra -pedantic -Iinclude \
     src/audio_file.cpp src/track.cpp src/playlist.cpp src/main.cpp \
     -o lab05
 ./lab05
+
+## Lab 06. Статический полиморфизм — C++ part
+
+### Build and run
+
+g++ -std=c++20 -Wall -Wextra -pedantic -Iinclude \
+    src/audio_file.cpp src/track.cpp src/playlist.cpp src/main.cpp \
+    -o lab06
+./lab06
