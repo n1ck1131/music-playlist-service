@@ -3,6 +3,7 @@
 #include "audio_file.hpp"
 #include "base_entity.hpp"
 #include "iplayable.hpp"
+#include "duration.hpp"
 
 #include <cstdint>
 #include <string>
@@ -58,6 +59,7 @@ public:
     std::string_view GetTitle() const { return m_title; }
     std::string_view GetArtist() const { return m_artist; }
     const AudioFile& GetAudioFile() const { return m_audioFile; }
+    
 
     void Play(std::string_view listener) override;
     void Stop() override;
@@ -67,11 +69,17 @@ public:
 
     void Block();
     
+     [[nodiscard]] Duration GetDuration() const
+    {
+        return Duration{ m_durationSec };
+    }
+
+
         // Перегрузка сравнения: треки равны по id.
     bool operator==(const Track& other) const
     {
         return m_id == other.m_id;
-    }
+    }   
 
     // C++20: <=> даёт все шесть сравнений, согласован с ==.
     auto operator<=>(const Track& other) const
