@@ -63,6 +63,8 @@ public:
     void Stop() override;
     bool IsAvailable() const override;
 
+    std::string_view GetGenre() const { return m_genre; }
+
     void Block();
     
         // Перегрузка сравнения: треки равны по id.
