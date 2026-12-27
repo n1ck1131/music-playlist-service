@@ -1,25 +1,25 @@
 namespace MusicServiceLab06;
 
-public class Track : BaseEntity, IPlayable
+public class Track : BaseEntity, IPlayable, IComparable<Track>
 {
     public long Id { get; }
     public string Artist { get; }
     public string Title { get; }
     public string Genre { get; }
-    public int DurationSec { get; }
+    public Duration Duration { get; }
     public AudioFile AudioFile { get; }
     public bool IsBlocked { get; private set; }
 
     public bool IsAvailable => !IsBlocked;
 
     public Track(long id, string artist, string title, string genre,
-                 int durationSec, AudioFile audioFile)
+                 Duration duration, AudioFile audioFile)
     {
         Id = id;
         Artist = artist;
         Title = title;
         Genre = genre;
-        DurationSec = durationSec;
+        Duration = duration;
         AudioFile = audioFile;
     }
 
@@ -35,7 +35,6 @@ public class Track : BaseEntity, IPlayable
 
     public override string Describe() => $"трек «{Title}», исполнитель {Artist}";
 
-    // == и != поверх Equals/GetHashCode — требование ЛР6
     public override bool Equals(object? obj) =>
         obj is Track other && Id == other.Id;
 
@@ -45,6 +44,9 @@ public class Track : BaseEntity, IPlayable
         left is null ? right is null : left.Equals(right);
 
     public static bool operator !=(Track? left, Track? right) => !(left == right);
+
+    public int CompareTo(Track? other) =>
+        other is null ? 1 : Id.CompareTo(other.Id);
 
     public override string ToString() => Describe();
 }
