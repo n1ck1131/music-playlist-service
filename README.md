@@ -98,3 +98,12 @@ g++ -std=c++20 -Wall -Wextra -pedantic -Iinclude \
     src/audio_file.cpp src/track.cpp src/playlist.cpp src/main.cpp \
     -o lab06
 ./lab06
+
+## Lab 07. Containers, algorithms and lambdas — C++ part
+
+Build (C++20):
+
+g++ -std=c++20 -Wall -Wextra -pedantic -Iinclude \
+    src/audio_file.cpp src/track.cpp src/playlist.cpp src/main.cpp \
+    -o lab07
+./lab07
